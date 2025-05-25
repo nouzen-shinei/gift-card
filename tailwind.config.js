@@ -83,17 +83,6 @@ export default {
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
       },
-      scale: {
-        '98': '0.98',
-        '102': '1.02',
-      },
-      boxShadow: {
-        'glass': '0 8px 32px rgba(0, 0, 0, 0.1)',
-        'glass-hover': '0 8px 32px rgba(0, 0, 0, 0.15)',
-      },
-      backdropBlur: {
-        'lg': '10px',
-      },
     },
   },
   plugins: [],
