@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -6,7 +6,7 @@ import { GiftCard } from '../types';
 import { useGiftCard } from '../context/GiftCardContext';
 import { 
   Gift, Store, CreditCard, Key, Mail, MessageSquare, Calendar, 
-  Shield, Image, ExternalLink
+  Shield, Image, ExternalLink, AlertCircle
 } from 'lucide-react';
 
 const GiftCardForm: React.FC = () => {
@@ -32,9 +32,73 @@ const GiftCardForm: React.FC = () => {
     },
   });
   
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [passwordProtect, setPasswordProtect] = useState(false);
   const [skipEmail, setSkipEmail] = useState(false);
   const [scheduleDelivery, setScheduleDelivery] = useState(false);
+  
+  const validateStep1 = () => {
+    const newErrors: Record<string, string> = {};
+    
+    if (!formData.store?.trim()) {
+      newErrors.store = 'Store name is required';
+    }
+    
+    if (formData.type === 'physical') {
+      if (!formData.cardNumber?.trim()) {
+        newErrors.cardNumber = 'Card number is required';
+      }
+    } else {
+      if (!formData.code?.trim()) {
+        newErrors.code = 'Gift card code is required';
+      }
+    }
+    
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+  
+  const validateStep2 = () => {
+    const newErrors: Record<string, string> = {};
+    
+    if (!formData.sender?.name?.trim()) {
+      newErrors['sender.name'] = 'Your name is required';
+    }
+    if (!formData.sender?.email?.trim()) {
+      newErrors['sender.email'] = 'Your email is required';
+    } else if (!/\S+@\S+\.\S+/.test(formData.sender.email)) {
+      newErrors['sender.email'] = 'Please enter a valid email address';
+    }
+    
+    if (!formData.recipient?.name?.trim()) {
+      newErrors['recipient.name'] = "Recipient's name is required";
+    }
+    if (!skipEmail && (!formData.recipient?.email?.trim() || !/\S+@\S+\.\S+/.test(formData.recipient.email))) {
+      newErrors['recipient.email'] = 'Please enter a valid recipient email address';
+    }
+    
+    if (!formData.message?.trim()) {
+      newErrors.message = 'Please add a personal message';
+    }
+    
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+  
+  const validateStep3 = () => {
+    const newErrors: Record<string, string> = {};
+    
+    if (passwordProtect && !formData.password?.trim()) {
+      newErrors.password = 'Password is required when password protection is enabled';
+    }
+    
+    if (scheduleDelivery && !formData.scheduledFor) {
+      newErrors.scheduledFor = 'Please select a delivery date and time';
+    }
+    
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
   
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -50,6 +114,15 @@ const GiftCardForm: React.FC = () => {
       }));
     } else {
       setFormData(prev => ({ ...prev, [name]: value }));
+    }
+    
+    // Clear error for the field being changed
+    if (errors[name]) {
+      setErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[name];
+        return newErrors;
+      });
     }
   };
   
@@ -79,11 +152,22 @@ const GiftCardForm: React.FC = () => {
         ...prev,
         scheduledFor: date
       }));
+      if (errors.scheduledFor) {
+        setErrors(prev => {
+          const newErrors = { ...prev };
+          delete newErrors.scheduledFor;
+          return newErrors;
+        });
+      }
     }
   };
   
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (!validateStep3()) {
+      return;
+    }
     
     // If skipping email collection, remove recipient email
     const finalData = skipEmail 
@@ -102,8 +186,42 @@ const GiftCardForm: React.FC = () => {
     navigate('/preview');
   };
   
-  const nextStep = () => setFormStep(prev => prev + 1);
-  const prevStep = () => setFormStep(prev => prev - 1);
+  const nextStep = () => {
+    let isValid = false;
+    
+    switch (formStep) {
+      case 1:
+        isValid = validateStep1();
+        break;
+      case 2:
+        isValid = validateStep2();
+        break;
+      default:
+        isValid = false;
+    }
+    
+    if (isValid) {
+      setFormStep(prev => prev + 1);
+      setErrors({});
+    }
+  };
+  
+  const prevStep = () => {
+    setFormStep(prev => prev - 1);
+    setErrors({});
+  };
+  
+  const renderError = (fieldName: string) => {
+    if (errors[fieldName]) {
+      return (
+        <div className="text-error-600 text-sm mt-1 flex items-center">
+          <AlertCircle className="h-4 w-4 mr-1" />
+          {errors[fieldName]}
+        </div>
+      );
+    }
+    return null;
+  };
   
   return (
     <div className="max-w-3xl mx-auto p-6 bg-white rounded-xl shadow-lg">
@@ -191,10 +309,12 @@ const GiftCardForm: React.FC = () => {
                   name="store"
                   value={formData.store || ''}
                   onChange={handleChange}
-                  className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                  className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
+                    errors.store ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                  }`}
                   placeholder="e.g., Amazon, Starbucks, Target"
-                  required
                 />
+                {renderError('store')}
               </div>
 
               {formData.type === 'physical' ? (
@@ -210,10 +330,12 @@ const GiftCardForm: React.FC = () => {
                       name="cardNumber"
                       value={formData.cardNumber || ''}
                       onChange={handleChange}
-                      className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                      className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
+                        errors.cardNumber ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                      }`}
                       placeholder="Card number"
-                      required
                     />
+                    {renderError('cardNumber')}
                   </div>
                   <div>
                     <label htmlFor="pin" className="flex items-center text-sm font-medium text-gray-700">
@@ -243,10 +365,12 @@ const GiftCardForm: React.FC = () => {
                     name="code"
                     value={formData.code || ''}
                     onChange={handleChange}
-                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                    className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
+                      errors.code ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                    }`}
                     placeholder="Gift card code"
-                    required
                   />
+                  {renderError('code')}
                 </div>
               )}
               
@@ -312,10 +436,12 @@ const GiftCardForm: React.FC = () => {
                       name="sender.name"
                       value={formData.sender?.name || ''}
                       onChange={handleChange}
-                      className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                      className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
+                        errors['sender.name'] ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                      }`}
                       placeholder="Your name"
-                      required
                     />
+                    {renderError('sender.name')}
                   </div>
                   <div>
                     <label htmlFor="sender.email" className="flex items-center text-sm font-medium text-gray-700">
@@ -328,10 +454,12 @@ const GiftCardForm: React.FC = () => {
                       name="sender.email"
                       value={formData.sender?.email || ''}
                       onChange={handleChange}
-                      className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                      className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
+                        errors['sender.email'] ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                      }`}
                       placeholder="your.email@example.com"
-                      required
                     />
+                    {renderError('sender.email')}
                   </div>
                 </div>
               </div>
@@ -350,17 +478,35 @@ const GiftCardForm: React.FC = () => {
                       name="recipient.name"
                       value={formData.recipient?.name || ''}
                       onChange={handleChange}
-                      className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                      className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
+                        errors['recipient.name'] ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                      }`}
                       placeholder="Recipient's name"
-                      required
                     />
+                    {renderError('recipient.name')}
                   </div>
                   <div>
                     <label className="flex items-start mb-2 space-x-2">
                       <input
                         type="checkbox"
                         checked={!skipEmail}
-                        onChange={() => setSkipEmail(!skipEmail)}
+                        onChange={() => {
+                          setSkipEmail(!skipEmail);
+                          if (!skipEmail) {
+                            setFormData(prev => ({
+                              ...prev,
+                              recipient: {
+                                ...prev.recipient!,
+                                email: ''
+                              }
+                            }));
+                            setErrors(prev => {
+                              const newErrors = { ...prev };
+                              delete newErrors['recipient.email'];
+                              return newErrors;
+                            });
+                          }
+                        }}
                         className="mt-1"
                       />
                       <span className="text-sm text-gray-700">
@@ -380,10 +526,12 @@ const GiftCardForm: React.FC = () => {
                           name="recipient.email"
                           value={formData.recipient?.email || ''}
                           onChange={handleChange}
-                          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                          className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
+                            errors['recipient.email'] ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                          }`}
                           placeholder="recipient@example.com"
-                          required={!skipEmail}
                         />
+                        {renderError('recipient.email')}
                       </div>
                     )}
                   </div>
@@ -402,10 +550,12 @@ const GiftCardForm: React.FC = () => {
                 value={formData.message || ''}
                 onChange={handleChange}
                 rows={4}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
+                  errors.message ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                }`}
                 placeholder="Add a personal message to the recipient..."
-                required
-              ></textarea>
+              />
+              {renderError('message')}
             </div>
             
             <div className="flex justify-between pt-4">
@@ -495,7 +645,12 @@ const GiftCardForm: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={passwordProtect}
-                        onChange={() => setPasswordProtect(!passwordProtect)}
+                        onChange={() => {
+                          setPasswordProtect(!passwordProtect);
+                          if (!passwordProtect) {
+                            setFormData(prev => ({ ...prev, password: '' }));
+                          }
+                        }}
                         className="mt-1"
                       />
                       <span className="text-sm text-gray-700 flex items-start">
@@ -512,10 +667,12 @@ const GiftCardForm: React.FC = () => {
                           name="password"
                           value={formData.password || ''}
                           onChange={handleChange}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                          className={`block w-full rounded-md shadow-sm p-2 border ${
+                            errors.password ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                          }`}
                           placeholder="Enter a password"
-                          required={passwordProtect}
                         />
+                        {renderError('password')}
                       </div>
                     )}
                   </div>
@@ -525,7 +682,12 @@ const GiftCardForm: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={scheduleDelivery}
-                        onChange={() => setScheduleDelivery(!scheduleDelivery)}
+                        onChange={() => {
+                          setScheduleDelivery(!scheduleDelivery);
+                          if (!scheduleDelivery) {
+                            setFormData(prev => ({ ...prev, scheduledFor: undefined }));
+                          }
+                        }}
                         className="mt-1"
                       />
                       <span className="text-sm text-gray-700 flex items-start">
@@ -540,14 +702,16 @@ const GiftCardForm: React.FC = () => {
                           selected={formData.scheduledFor}
                           onChange={handleDateChange}
                           minDate={new Date()}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
+                          className={`block w-full rounded-md shadow-sm p-2 border ${
+                            errors.scheduledFor ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
+                          }`}
                           placeholderText="Select date and time"
                           showTimeSelect
                           timeFormat="HH:mm"
                           timeIntervals={15}
                           dateFormat="MMMM d, yyyy h:mm aa"
-                          required={scheduleDelivery}
                         />
+                        {renderError('scheduledFor')}
                       </div>
                     )}
                   </div>
