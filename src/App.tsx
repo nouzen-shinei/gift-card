@@ -1,26 +1,29 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { GiftCardProvider } from './context/GiftCardContext';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import LandingPage from './components/LandingPage';
 import GiftCardForm from './components/GiftCardForm';
-import GiftPreview from './components/GiftPreview';
-import ShareLink from './components/ShareLink';
+import SharePage from './components/SharePage';
+import GiftPage from './components/GiftPage';
 import NotFound from './components/NotFound';
+import Footer from './components/Footer';
 
 function App() {
+  const location = useLocation();
+  // The recipient's page shows only the gift, without the footer of the site.
+  const isGiftPage = location.pathname.startsWith('/gift/');
+
   return (
-    <GiftCardProvider>
-      <Router>
+    <div className="min-h-screen flex flex-col">
+      <main className="flex-1">
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/create" element={<GiftCardForm />} />
-          <Route path="/preview" element={<ShareLink />} />
-          <Route path="/gift/:id" element={<GiftPreview />} />
-          <Route path="/not-found" element={<NotFound />} />
-          <Route path="*" element={<Navigate to="/not-found" replace />} />
+          <Route path="/share" element={<SharePage />} />
+          <Route path="/gift/:id" element={<GiftPage />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
-      </Router>
-    </GiftCardProvider>
+      </main>
+      {!isGiftPage && <Footer />}
+    </div>
   );
 }
 

@@ -1,3 +1,186 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Global gradient background */
+body {
+  background: linear-gradient(135deg, 
+    #667eea 0%, 
+    #764ba2 25%, 
+    #f093fb 50%, 
+    #f5576c 75%, 
+    #4facfe 100%);
+  background-size: 400% 400%;
+  animation: gradientShift 15s ease infinite;
+  min-height: 100vh;
+  background-attachment: fixed;
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+
+/* The glass classes are in the components layer, so Tailwind utilities such as border-pink-200/70
+   on the same element (the theme borders) take precedence over them. */
+@layer components {
+  /* Gradient blur effect utility classes */
+  .glass-card {
+    background: rgba(163, 153, 153, 0.207);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+  }
+
+  .glass-card-dark {
+    background: rgba(255, 243, 243, 0.252);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+  }
+
+  /* Dark gradient blur effects for icons and elevated elements */
+  .icon-backdrop {
+    background: linear-gradient(135deg, 
+      rgba(139, 69, 19, 0.4) 0%, 
+      rgba(75, 0, 130, 0.3) 50%, 
+      rgba(25, 25, 112, 0.4) 100%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 16px 0 rgba(139, 69, 19, 0.3);
+    transition: all 0.3s ease;
+  }
+
+  .icon-backdrop:hover {
+    background: linear-gradient(135deg, 
+      rgba(186, 85, 211, 0.5) 0%, 
+      rgba(138, 43, 226, 0.4) 50%, 
+      rgba(72, 61, 139, 0.5) 100%);
+    border-color: rgba(255, 255, 255, 0.3);
+    box-shadow: 0 6px 20px 0 rgba(186, 85, 211, 0.4);
+    transform: translateY(-1px);
+  }
+
+  .icon-backdrop-lg {
+    background: linear-gradient(135deg, 
+      rgba(139, 69, 19, 0.5) 0%, 
+      rgba(75, 0, 130, 0.4) 50%, 
+      rgba(25, 25, 112, 0.5) 100%);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 6px 20px 0 rgba(139, 69, 19, 0.5);
+    transition: all 0.3s ease;
+  }
+
+  .icon-backdrop-lg:hover {
+    background: linear-gradient(135deg, 
+      rgba(139, 69, 19, 0.6) 0%, 
+      rgba(75, 0, 130, 0.5) 50%, 
+      rgba(25, 25, 112, 0.6) 100%);
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 8px 24px 0 rgba(139, 69, 19, 0.6);
+    transform: translateY(-2px);
+  }
+
+  /* Step indicator with dark backdrop */
+  .step-indicator {
+    background: linear-gradient(135deg, 
+      rgba(139, 69, 19, 0.6) 0%, 
+      rgba(75, 0, 130, 0.5) 50%, 
+      rgba(25, 25, 112, 0.6) 100%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 16px 0 rgba(139, 69, 19, 0.4);
+  }
+
+  .step-indicator.active {
+    background: linear-gradient(135deg, 
+      rgba(255, 255, 255, 0.2) 0%, 
+      rgba(103, 126, 234, 0.3) 50%, 
+      rgba(255, 255, 255, 0.2) 100%);
+    border-color: rgba(255, 255, 255, 0.4);
+    box-shadow: 0 6px 20px 0 rgba(103, 126, 234, 0.3);
+  }
+
+  .glass-button {
+    background: rgba(255, 255, 255, 0.183);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    transition: all 0.3s ease;
+  }
+
+  .glass-button:hover {
+    background: rgba(255, 255, 255, 0.223);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px 0 rgba(31, 38, 135, 0.3);
+  }
+
+  .glass-input {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+  }
+
+  .glass-input:focus {
+    background: rgba(255, 255, 255, 0.95);
+    border-color: rgba(103, 126, 234, 0.5);
+    box-shadow: 0 0 0 3px rgba(103, 126, 234, 0.1);
+  }
+
+
+  .float-animation {
+    animation: float 6s ease-in-out infinite;
+  }
+
+  /* Gradient text in light colours, readable on the purple background */
+  .gradient-text {
+    background: linear-gradient(135deg, #fef08a 0%, #f9a8d4 50%, #a5f3fc 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Mobile responsive glass effects */
+  @media (max-width: 768px) {
+    .glass-card {
+      background: rgba(255, 255, 255, 0.3);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+  
+    .glass-button {
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+  }
+
+  /* Darker glass for dialogs, so that white text stays readable on any part of the background */
+  .glass-card-strong {
+    background: rgba(49, 46, 129, 0.88);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 20px 50px 0 rgba(0, 0, 0, 0.45);
+  }
+
+}
+
+/* Users who ask for less motion get a still background and no floating icons */
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .float-animation {
+    animation: none;
+  }
+}

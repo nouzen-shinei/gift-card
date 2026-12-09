@@ -1,754 +1,464 @@
-import React, { useState, useEffect } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import DatePicker from 'react-datepicker';
-import 'react-datepicker/dist/react-datepicker.css';
-import { GiftCard } from '../types';
-import { useGiftCard } from '../context/GiftCardContext';
-import { 
-  Gift, Store, CreditCard, Key, Mail, MessageSquare, Calendar, 
-  Shield, Image, ExternalLink, AlertCircle
+import {
+  Calendar, CreditCard, ExternalLink, Gift, Image, Key, LoaderCircle, Mail, MessageSquare, Shield, Store,
 } from 'lucide-react';
+import { useCreatedGift } from '../context/createdGiftContext';
+import { createGift, GiftApiError } from '../lib/giftApi';
+import { isBackendConfigured } from '../lib/supabase';
+import { toDateTimeLocal } from '../lib/format';
+import { errorProps, inputClass } from '../lib/fieldProps';
+import { ANIMATIONS, THEMES, THEME_IDS } from '../lib/themes';
+import {
+  EMPTY_FORM, LIMITS, scheduleBounds, stepOfField, toDraft, validateCardStep, validateOptionsStep,
+  validatePeopleStep, type FormErrors, type GiftFormState,
+} from '../lib/giftForm';
+import { ChoiceTile, FieldError } from './ui';
 
-const GiftCardForm: React.FC = () => {
+const STEP_TITLES = {
+  1: ['Gift Card Details', 'Enter the gift card information you want to regift'],
+  2: ['Recipient Information', 'Who is receiving this gift?'],
+  3: ['Customize Experience', 'Make it special with a personal touch'],
+} as const;
+
+const labelClass = 'flex items-center text-sm font-medium text-white mb-2 drop-shadow-md';
+const hasErrors = (errors: FormErrors) => Object.keys(errors).length > 0;
+
+const GiftCardForm = () => {
   const navigate = useNavigate();
-  const { createGiftCard } = useGiftCard();
-  
-  const [formStep, setFormStep] = useState(1);
-  const [formData, setFormData] = useState<Partial<GiftCard>>({
-    type: 'physical',
-    store: '',
-    sender: {
-      name: '',
-      email: '',
-    },
-    recipient: {
-      name: '',
-      email: '',
-    },
-    message: '',
-    mediaOptions: {
-      theme: 'default',
-      animation: 'confetti',
-    },
-  });
-  
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [passwordProtect, setPasswordProtect] = useState(false);
-  const [skipEmail, setSkipEmail] = useState(false);
-  const [scheduleDelivery, setScheduleDelivery] = useState(false);
-  
-  const validateStep1 = () => {
-    const newErrors: Record<string, string> = {};
-    
-    if (!formData.store?.trim()) {
-      newErrors.store = 'Store name is required';
-    }
-    
-    if (formData.type === 'physical') {
-      if (!formData.cardNumber?.trim()) {
-        newErrors.cardNumber = 'Card number is required';
-      }
-    } else {
-      if (!formData.code?.trim()) {
-        newErrors.code = 'Gift card code is required';
-      }
-    }
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-  
-  const validateStep2 = () => {
-    const newErrors: Record<string, string> = {};
-    
-    if (!formData.sender?.name?.trim()) {
-      newErrors['sender.name'] = 'Your name is required';
-    }
-    if (!formData.sender?.email?.trim()) {
-      newErrors['sender.email'] = 'Your email is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.sender.email)) {
-      newErrors['sender.email'] = 'Please enter a valid email address';
-    }
-    
-    if (!formData.recipient?.name?.trim()) {
-      newErrors['recipient.name'] = "Recipient's name is required";
-    }
-    if (!skipEmail && (!formData.recipient?.email?.trim() || !/\S+@\S+\.\S+/.test(formData.recipient.email))) {
-      newErrors['recipient.email'] = 'Please enter a valid recipient email address';
-    }
-    
-    if (!formData.message?.trim()) {
-      newErrors.message = 'Please add a personal message';
-    }
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-  
-  const validateStep3 = () => {
-    const newErrors: Record<string, string> = {};
-    
-    if (passwordProtect && !formData.password?.trim()) {
-      newErrors.password = 'Password is required when password protection is enabled';
-    }
-    
-    if (scheduleDelivery && !formData.scheduledFor) {
-      newErrors.scheduledFor = 'Please select a delivery date and time';
-    }
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-  
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    
-    if (name.includes('.')) {
-      const [parent, child] = name.split('.');
-      setFormData(prev => ({
-        ...prev,
-        [parent]: {
-          ...(prev[parent as keyof typeof prev] as object),
-          [child]: value
-        }
-      }));
-    } else {
-      setFormData(prev => ({ ...prev, [name]: value }));
-    }
-    
-    // Clear error for the field being changed
-    if (errors[name]) {
-      setErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[name];
-        return newErrors;
-      });
-    }
-  };
-  
-  const handleThemeChange = (theme: 'default' | 'birthday' | 'holiday' | 'congratulations') => {
-    setFormData(prev => ({
-      ...prev,
-      mediaOptions: {
-        ...prev.mediaOptions!,
-        theme
-      }
-    }));
-  };
-  
-  const handleAnimationChange = (animation: 'confetti' | 'fireworks' | 'none') => {
-    setFormData(prev => ({
-      ...prev,
-      mediaOptions: {
-        ...prev.mediaOptions!,
-        animation
-      }
-    }));
-  };
-  
-  const handleDateChange = (date: Date | null) => {
-    if (date) {
-      setFormData(prev => ({
-        ...prev,
-        scheduledFor: date
-      }));
-      if (errors.scheduledFor) {
-        setErrors(prev => {
-          const newErrors = { ...prev };
-          delete newErrors.scheduledFor;
-          return newErrors;
-        });
-      }
-    }
-  };
-  
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!validateStep3()) {
+  const { rememberGift } = useCreatedGift();
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [form, setForm] = useState<GiftFormState>(EMPTY_FORM);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [submitError, setSubmitError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const firstRender = useRef(true);
+
+  // After a step change the heading of the new step receives the focus (for keyboard and screen
+  // reader users), but not when the page is first opened.
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
       return;
     }
-    
-    // If skipping email collection, remove recipient email
-    const finalData = skipEmail 
-      ? { ...formData, recipient: { ...formData.recipient!, email: '' } }
-      : formData;
-      
-    // Add expiration date (7 days from now)
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
-    
-    createGiftCard({
-      ...finalData as Omit<GiftCard, 'id' | 'viewed' | 'createdAt'>,
-      expiresAt
+    headingRef.current?.focus();
+  }, [step]);
+
+  const update = <K extends keyof GiftFormState>(key: K, value: GiftFormState[K]) => {
+    setForm((previous) => ({ ...previous, [key]: value }));
+    setErrors((previous) => {
+      if (!previous[key]) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
     });
-    
-    navigate('/preview');
   };
-  
-  const nextStep = () => {
-    let isValid = false;
-    
-    switch (formStep) {
-      case 1:
-        isValid = validateStep1();
-        break;
-      case 2:
-        isValid = validateStep2();
-        break;
-      default:
-        isValid = false;
-    }
-    
-    if (isValid) {
-      setFormStep(prev => prev + 1);
-      setErrors({});
-    }
-  };
-  
-  const prevStep = () => {
-    setFormStep(prev => prev - 1);
+
+  const goTo = (next: 1 | 2 | 3) => {
+    setStep(next);
     setErrors({});
+    setSubmitError('');
+    window.scrollTo({ top: 0 });
   };
-  
-  const renderError = (fieldName: string) => {
-    if (errors[fieldName]) {
-      return (
-        <div className="text-error-600 text-sm mt-1 flex items-center">
-          <AlertCircle className="h-4 w-4 mr-1" />
-          {errors[fieldName]}
-        </div>
-      );
+
+  // One submit handler for all steps: Enter in a field or the main button checks the current step
+  // and moves on; only step 3 creates the gift.
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (creating) return;
+    if (step === 1 || step === 2) {
+      const stepErrors = step === 1 ? validateCardStep(form) : validatePeopleStep(form);
+      if (hasErrors(stepErrors)) {
+        setErrors(stepErrors);
+        return;
+      }
+      goTo(step === 1 ? 2 : 3);
+      return;
     }
-    return null;
+
+    const optionErrors = validateOptionsStep(form);
+    if (hasErrors(optionErrors)) {
+      setErrors(optionErrors);
+      return;
+    }
+    if (!isBackendConfigured) {
+      setSubmitError('The gift service is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.local.');
+      return;
+    }
+
+    setCreating(true);
+    setSubmitError('');
+    try {
+      const draft = toDraft(form);
+      const created = await createGift(draft);
+      rememberGift({ ...created, draft });
+      navigate('/share');
+    } catch (error) {
+      if (error instanceof GiftApiError && error.code === 'invalid' && error.field && error.field in EMPTY_FORM) {
+        // The server found a problem that the form did not: show it at the field concerned.
+        const field = error.field as keyof GiftFormState;
+        setStep(stepOfField(field));
+        setErrors({ [field]: error.message });
+      } else {
+        setSubmitError(error instanceof Error ? error.message : 'The gift could not be created. Please try again.');
+      }
+    } finally {
+      setCreating(false);
+    }
   };
-  
+
+  const bounds = scheduleBounds();
+  const [title, subtitle] = STEP_TITLES[step];
+
   return (
-    <div className="max-w-3xl mx-auto p-6 bg-white rounded-xl shadow-lg">
-      <div className="mb-8">
-        <div className="flex items-center justify-center">
-          <div className="flex items-center w-full max-w-2xl">
-            {[1, 2, 3].map((step) => (
-              <React.Fragment key={step}>
-                <div
-                  className={`relative flex items-center justify-center w-10 h-10 rounded-full border-2 ${
-                    step <= formStep
-                      ? 'bg-primary-600 border-primary-600 text-white'
-                      : 'bg-white border-gray-300 text-gray-500'
-                  }`}
-                >
-                  {step}
-                </div>
-                {step < 3 && (
-                  <div
-                    className={`flex-1 h-1 mx-2 ${
-                      step < formStep ? 'bg-primary-600' : 'bg-gray-300'
+    <div className="py-20 px-4 min-h-screen">
+      <div className="max-w-3xl mx-auto">
+        <div className="glass-card rounded-xl p-6 shadow-xl">
+          <div className="mb-8">
+            <ol className="flex items-center justify-center w-full max-w-2xl mx-auto" aria-label="Steps">
+              {[1, 2, 3].map((number) => (
+                <Fragment key={number}>
+                  <li
+                    aria-current={number === step ? 'step' : undefined}
+                    className={`relative flex items-center justify-center w-10 h-10 rounded-full step-indicator text-white ${
+                      number <= step ? 'active' : ''
                     }`}
-                  />
-                )}
-              </React.Fragment>
-            ))}
+                  >
+                    <span className="sr-only">Step </span>
+                    {number}
+                  </li>
+                  {number < 3 && (
+                    <li aria-hidden="true" className={`flex-1 h-1 mx-2 rounded ${number < step ? 'bg-white/60' : 'bg-white/25'}`} />
+                  )}
+                </Fragment>
+              ))}
+            </ol>
+            <div className="mt-4 text-center">
+              <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold text-white drop-shadow-lg focus:outline-none">
+                {title}
+              </h1>
+              <p className="text-white mt-2 drop-shadow-md">{subtitle}</p>
+            </div>
           </div>
-        </div>
-        <div className="mt-4 text-center">
-          <h2 className="text-2xl font-bold text-gray-800">
-            {formStep === 1 && 'Gift Card Details'}
-            {formStep === 2 && 'Recipient Information'}
-            {formStep === 3 && 'Customize Experience'}
-          </h2>
-          <p className="text-gray-600 mt-2">
-            {formStep === 1 && 'Enter the gift card information you want to regift'}
-            {formStep === 2 && 'Who is receiving this gift?'}
-            {formStep === 3 && 'Make it special with a personal touch'}
-          </p>
+
+          <form onSubmit={handleSubmit} noValidate className="space-y-6">
+            {step === 1 && (
+              <div className="space-y-6">
+                <fieldset>
+                  <legend className="block text-sm font-medium text-white mb-3 drop-shadow-md">Card Type</legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    <ChoiceTile name="type" value="physical" checked={form.type === 'physical'} onSelect={() => update('type', 'physical')} className="glass-button p-4 text-center">
+                      <span className="icon-backdrop rounded-full w-12 h-12 flex items-center justify-center mx-auto mb-2">
+                        <CreditCard className="h-8 w-8 text-cyan-300" aria-hidden="true" />
+                      </span>
+                      <span className="block mt-2 font-medium text-white">Physical Card</span>
+                      <span className="block text-xs text-white/90">Card with number &amp; PIN</span>
+                    </ChoiceTile>
+                    <ChoiceTile name="type" value="digital" checked={form.type === 'digital'} onSelect={() => update('type', 'digital')} className="glass-button p-4 text-center">
+                      <span className="icon-backdrop rounded-full w-12 h-12 flex items-center justify-center mx-auto mb-2">
+                        <Gift className="h-8 w-8 text-yellow-300" aria-hidden="true" />
+                      </span>
+                      <span className="block mt-2 font-medium text-white">Digital Code</span>
+                      <span className="block text-xs text-white/90">E-gift card with code only</span>
+                    </ChoiceTile>
+                  </div>
+                </fieldset>
+
+                <div>
+                  <label htmlFor="store" className={labelClass}>
+                    <Store className="mr-2 h-4 w-4 text-emerald-300" aria-hidden="true" />
+                    Store/Brand
+                  </label>
+                  <input id="store" name="store" type="text" maxLength={LIMITS.store} value={form.store}
+                    onChange={(e) => update('store', e.target.value)} className={inputClass(!!errors.store)}
+                    placeholder="e.g., Amazon, Starbucks, Myntra" {...errorProps('store', errors.store)} />
+                  <FieldError id="store" message={errors.store} />
+                </div>
+
+                {form.type === 'physical' ? (
+                  <>
+                    <div>
+                      <label htmlFor="cardNumber" className={labelClass}>
+                        <CreditCard className="mr-2 h-4 w-4 text-cyan-300" aria-hidden="true" />
+                        Card Number
+                      </label>
+                      <input id="cardNumber" name="cardNumber" type="text" autoComplete="off" maxLength={LIMITS.cardNumber}
+                        value={form.cardNumber} onChange={(e) => update('cardNumber', e.target.value)}
+                        className={inputClass(!!errors.cardNumber)} placeholder="Card number" {...errorProps('cardNumber', errors.cardNumber)} />
+                      <FieldError id="cardNumber" message={errors.cardNumber} />
+                    </div>
+                    <div>
+                      <label htmlFor="pin" className={labelClass}>
+                        <Key className="mr-2 h-4 w-4 text-yellow-300" aria-hidden="true" />
+                        PIN (if applicable)
+                      </label>
+                      <input id="pin" name="pin" type="text" autoComplete="off" maxLength={LIMITS.pin} value={form.pin}
+                        onChange={(e) => update('pin', e.target.value)} className={inputClass(!!errors.pin)} placeholder="PIN"
+                        {...errorProps('pin', errors.pin)} />
+                      <FieldError id="pin" message={errors.pin} />
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    <label htmlFor="code" className={labelClass}>
+                      <Key className="mr-2 h-4 w-4 text-yellow-300" aria-hidden="true" />
+                      Gift Card Code
+                    </label>
+                    <input id="code" name="code" type="text" autoComplete="off" maxLength={LIMITS.code} value={form.code}
+                      onChange={(e) => update('code', e.target.value)} className={inputClass(!!errors.code)} placeholder="Gift card code"
+                      {...errorProps('code', errors.code)} />
+                    <FieldError id="code" message={errors.code} />
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="amount" className={labelClass}>
+                    <CreditCard className="mr-2 h-4 w-4 text-emerald-300" aria-hidden="true" />
+                    Amount/Balance (Optional)
+                  </label>
+                  <input id="amount" name="amount" type="text" maxLength={LIMITS.amount} value={form.amount}
+                    onChange={(e) => update('amount', e.target.value)} className={inputClass(!!errors.amount)}
+                    placeholder="e.g., ₹500, $50.00, 800 Robux, 1000 V-Bucks" {...errorProps('amount', errors.amount)} />
+                  <FieldError id="amount" message={errors.amount} />
+                </div>
+
+                <div>
+                  <label htmlFor="redeemLink" className={labelClass}>
+                    <ExternalLink className="mr-2 h-4 w-4 text-blue-300" aria-hidden="true" />
+                    Redemption Link (Optional)
+                  </label>
+                  <input id="redeemLink" name="redeemLink" type="url" inputMode="url" maxLength={LIMITS.redeemLink}
+                    value={form.redeemLink} onChange={(e) => update('redeemLink', e.target.value)}
+                    className={inputClass(!!errors.redeemLink)} placeholder="e.g., https://www.amazon.in/redeem"
+                    {...errorProps('redeemLink', errors.redeemLink)} />
+                  <FieldError id="redeemLink" message={errors.redeemLink} />
+                </div>
+
+                <div className="flex justify-end pt-4">
+                  <button type="submit" className="glass-button px-6 py-3 text-white rounded-md font-medium">
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {step === 2 && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <fieldset className="glass-button rounded-lg p-6 space-y-4">
+                    <legend className="text-lg font-medium text-white drop-shadow-md float-left w-full mb-4">From You</legend>
+                    <div className="clear-left">
+                      <label htmlFor="senderName" className={labelClass}>
+                        <Gift className="mr-2 h-4 w-4 text-cyan-300" aria-hidden="true" />
+                        Your Name
+                      </label>
+                      <input id="senderName" name="senderName" type="text" autoComplete="name" maxLength={LIMITS.name}
+                        value={form.senderName} onChange={(e) => update('senderName', e.target.value)}
+                        className={inputClass(!!errors.senderName)} placeholder="Your name" {...errorProps('senderName', errors.senderName)} />
+                      <FieldError id="senderName" message={errors.senderName} />
+                    </div>
+                    <div>
+                      <label htmlFor="senderEmail" className={labelClass}>
+                        <Mail className="mr-2 h-4 w-4 text-orange-300" aria-hidden="true" />
+                        Your Email
+                      </label>
+                      <input id="senderEmail" name="senderEmail" type="email" autoComplete="email" value={form.senderEmail}
+                        onChange={(e) => update('senderEmail', e.target.value)} className={inputClass(!!errors.senderEmail)}
+                        placeholder="your.email@example.com"
+                        {...errorProps('senderEmail', errors.senderEmail, 'senderEmail-hint')} />
+                      <p id="senderEmail-hint" className="mt-1 text-xs text-white/90">We will email you when the gift is opened.</p>
+                      <FieldError id="senderEmail" message={errors.senderEmail} />
+                    </div>
+                  </fieldset>
+
+                  <fieldset className="glass-button rounded-lg p-6 space-y-4">
+                    <legend className="text-lg font-medium text-white drop-shadow-md float-left w-full mb-4">To Recipient</legend>
+                    <div className="clear-left">
+                      <label htmlFor="recipientName" className={labelClass}>
+                        <Gift className="mr-2 h-4 w-4 text-cyan-300" aria-hidden="true" />
+                        Recipient&apos;s Name
+                      </label>
+                      <input id="recipientName" name="recipientName" type="text" maxLength={LIMITS.name} value={form.recipientName}
+                        onChange={(e) => update('recipientName', e.target.value)} className={inputClass(!!errors.recipientName)}
+                        placeholder="Recipient's name" {...errorProps('recipientName', errors.recipientName)} />
+                      <FieldError id="recipientName" message={errors.recipientName} />
+                    </div>
+                    <div>
+                      <label className="flex items-start mb-3 space-x-2">
+                        <input type="checkbox" name="includeRecipientEmail" checked={form.includeRecipientEmail}
+                          onChange={(e) => update('includeRecipientEmail', e.target.checked)} className="mt-1 h-4 w-4 rounded" />
+                        <span className="text-sm text-white drop-shadow-md">Include recipient&apos;s email (recommended)</span>
+                      </label>
+                      {form.includeRecipientEmail && (
+                        <>
+                          <label htmlFor="recipientEmail" className={labelClass}>
+                            <Mail className="mr-2 h-4 w-4 text-orange-300" aria-hidden="true" />
+                            Recipient&apos;s Email
+                          </label>
+                          <input id="recipientEmail" name="recipientEmail" type="email" value={form.recipientEmail}
+                            onChange={(e) => update('recipientEmail', e.target.value)} className={inputClass(!!errors.recipientEmail)}
+                            placeholder="recipient@example.com" {...errorProps('recipientEmail', errors.recipientEmail)} />
+                          <FieldError id="recipientEmail" message={errors.recipientEmail} />
+                        </>
+                      )}
+                    </div>
+                  </fieldset>
+                </div>
+
+                <div>
+                  <label htmlFor="message" className={labelClass}>
+                    <MessageSquare className="mr-2 h-4 w-4 text-blue-300" aria-hidden="true" />
+                    Personal Message
+                  </label>
+                  <textarea id="message" name="message" rows={4} maxLength={LIMITS.message} value={form.message}
+                    onChange={(e) => update('message', e.target.value)} className={inputClass(!!errors.message)}
+                    placeholder="Add a personal message to the recipient..." {...errorProps('message', errors.message)} />
+                  <div className="flex justify-between">
+                    <FieldError id="message" message={errors.message} />
+                    <span className="ml-auto mt-1 text-xs text-white/90">{form.message.length} / {LIMITS.message}</span>
+                  </div>
+                </div>
+
+                <div className="flex justify-between pt-4">
+                  <button type="button" onClick={() => goTo(1)} className="glass-input px-6 py-3 text-gray-900 rounded-md font-medium">
+                    Back
+                  </button>
+                  <button type="submit" className="glass-button px-6 py-3 text-white rounded-md font-medium">
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {step === 3 && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="glass-button rounded-lg p-6 space-y-4">
+                    <h2 className="text-lg font-medium text-white drop-shadow-md">Appearance</h2>
+                    <fieldset>
+                      <legend className="flex items-center text-sm font-medium text-white mb-3 drop-shadow-md">
+                        <Image className="mr-2 h-4 w-4 text-pink-300" aria-hidden="true" />
+                        Choose a Theme
+                      </legend>
+                      <div className="grid grid-cols-2 gap-3">
+                        {THEME_IDS.map((theme) => (
+                          <ChoiceTile key={theme} name="theme" value={theme} checked={form.theme === theme}
+                            onSelect={() => update('theme', theme)} className="glass-input p-3 text-center">
+                            <span className="font-medium text-gray-900">
+                              <span aria-hidden="true">{THEMES[theme].emoji} </span>
+                              {THEMES[theme].label}
+                            </span>
+                          </ChoiceTile>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <fieldset>
+                      <legend className="block text-sm font-medium text-white mb-3 drop-shadow-md">Animation Style</legend>
+                      <div className="grid grid-cols-3 gap-3">
+                        {ANIMATIONS.map((animation) => (
+                          <ChoiceTile key={animation.id} name="animation" value={animation.id} checked={form.animation === animation.id}
+                            onSelect={() => update('animation', animation.id)} className="glass-input p-3 text-center">
+                            <span className="text-gray-900 font-medium">{animation.label}</span>
+                          </ChoiceTile>
+                        ))}
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  <div className="glass-button rounded-lg p-6 space-y-4">
+                    <h2 className="text-lg font-medium text-white drop-shadow-md">Security &amp; Delivery</h2>
+                    <div>
+                      <label className="flex items-start mb-3 space-x-2">
+                        <input type="checkbox" name="passwordProtect" checked={form.passwordProtect}
+                          onChange={(e) => update('passwordProtect', e.target.checked)} className="mt-1 h-4 w-4 rounded" />
+                        <span className="text-sm text-white flex items-start drop-shadow-md">
+                          <Shield className="mr-2 h-4 w-4 mt-0.5 text-emerald-300" aria-hidden="true" />
+                          Password protect this gift card
+                        </span>
+                      </label>
+                      {form.passwordProtect && (
+                        <>
+                          <label htmlFor="password" className="sr-only">Password</label>
+                          <input id="password" name="password" type="password" autoComplete="new-password" maxLength={LIMITS.passwordMax}
+                            value={form.password} onChange={(e) => update('password', e.target.value)}
+                            className={inputClass(!!errors.password)} placeholder="Enter a password"
+                            {...errorProps('password', errors.password, 'password-hint')} />
+                          <p id="password-hint" className="mt-1 text-xs text-white/90">
+                            Tell the recipient the password separately, for example by phone.
+                          </p>
+                          <FieldError id="password" message={errors.password} />
+                        </>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="flex items-start mb-3 space-x-2">
+                        <input type="checkbox" name="scheduleDelivery" checked={form.scheduleDelivery}
+                          onChange={(e) => update('scheduleDelivery', e.target.checked)} className="mt-1 h-4 w-4 rounded" />
+                        <span className="text-sm text-white flex items-start drop-shadow-md">
+                          <Calendar className="mr-2 h-4 w-4 mt-0.5 text-blue-300" aria-hidden="true" />
+                          Schedule delivery for a future date
+                        </span>
+                      </label>
+                      {form.scheduleDelivery && (
+                        <>
+                          <label htmlFor="scheduledFor" className="sr-only">Delivery date and time</label>
+                          <input id="scheduledFor" name="scheduledFor" type="datetime-local" step={300}
+                            min={toDateTimeLocal(bounds.min)} max={toDateTimeLocal(bounds.max)} value={form.scheduledFor}
+                            onChange={(e) => update('scheduledFor', e.target.value)} className={inputClass(!!errors.scheduledFor)}
+                            {...errorProps('scheduledFor', errors.scheduledFor, 'scheduledFor-hint')} />
+                          <p id="scheduledFor-hint" className="mt-1 text-xs text-white/90">
+                            Between {LIMITS.scheduleMinMinutes} minutes and {LIMITS.scheduleMaxDays} days from now. The gift
+                            opens at this time and the email is sent then.
+                          </p>
+                          <FieldError id="scheduledFor" message={errors.scheduledFor} />
+                        </>
+                      )}
+                    </div>
+
+                    <div className="glass-card rounded-lg p-4 mt-6">
+                      <h3 className="font-medium text-white flex items-center drop-shadow-md">
+                        <Shield className="mr-2 h-4 w-4 text-emerald-300" aria-hidden="true" />
+                        Security Features
+                      </h3>
+                      <ul className="mt-2 text-sm text-white space-y-1">
+                        <li>• Card details can be viewed only once</li>
+                        <li>• The link expires 7 days after the gift becomes available</li>
+                        <li>• Optional password, checked by the server</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+
+                {submitError && (
+                  <p role="alert" className="rounded-md bg-red-700/80 p-3 text-sm text-white">
+                    {submitError}
+                  </p>
+                )}
+
+                <div className="flex justify-between pt-4">
+                  <button type="button" onClick={() => goTo(2)} disabled={creating}
+                    className="glass-input px-6 py-3 text-gray-900 rounded-md font-medium disabled:opacity-50 disabled:cursor-not-allowed">
+                    Back
+                  </button>
+                  <button type="submit" disabled={creating}
+                    className="glass-button px-6 py-3 text-white rounded-md font-medium flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                    {creating ? (
+                      <>
+                        <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <span>Creating...</span>
+                      </>
+                    ) : (
+                      <span>Create Gift Card</span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
         </div>
       </div>
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {formStep === 1 && (
-          <div className="space-y-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Card Type</label>
-              <div className="mt-1 grid grid-cols-2 gap-3">
-                <div 
-                  className={`border p-4 rounded-lg text-center cursor-pointer transition-colors ${
-                    formData.type === 'physical' 
-                      ? 'border-primary-500 bg-primary-50' 
-                      : 'border-gray-300 hover:border-primary-300'
-                  }`}
-                  onClick={() => setFormData(prev => ({ ...prev, type: 'physical' }))}
-                >
-                  <CreditCard className="mx-auto h-8 w-8 text-primary-500" />
-                  <div className="mt-2 font-medium">Physical Card</div>
-                  <div className="text-xs text-gray-500">Card with number & PIN</div>
-                </div>
-                <div 
-                  className={`border p-4 rounded-lg text-center cursor-pointer transition-colors ${
-                    formData.type === 'digital' 
-                      ? 'border-primary-500 bg-primary-50' 
-                      : 'border-gray-300 hover:border-primary-300'
-                  }`}
-                  onClick={() => setFormData(prev => ({ ...prev, type: 'digital' }))}
-                >
-                  <Gift className="mx-auto h-8 w-8 text-primary-500" />
-                  <div className="mt-2 font-medium">Digital Code</div>
-                  <div className="text-xs text-gray-500">E-gift card with code only</div>
-                </div>
-              </div>
-            </div>
-            
-            <div className="grid grid-cols-1 gap-6">
-              <div>
-                <label htmlFor="store" className="flex items-center text-sm font-medium text-gray-700">
-                  <Store className="mr-2 h-4 w-4" />
-                  Store/Brand
-                </label>
-                <input
-                  type="text"
-                  id="store"
-                  name="store"
-                  value={formData.store || ''}
-                  onChange={handleChange}
-                  className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
-                    errors.store ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                  }`}
-                  placeholder="e.g., Amazon, Starbucks, Target"
-                />
-                {renderError('store')}
-              </div>
-
-              {formData.type === 'physical' ? (
-                <>
-                  <div>
-                    <label htmlFor="cardNumber" className="flex items-center text-sm font-medium text-gray-700">
-                      <CreditCard className="mr-2 h-4 w-4" />
-                      Card Number
-                    </label>
-                    <input
-                      type="text"
-                      id="cardNumber"
-                      name="cardNumber"
-                      value={formData.cardNumber || ''}
-                      onChange={handleChange}
-                      className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
-                        errors.cardNumber ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                      }`}
-                      placeholder="Card number"
-                    />
-                    {renderError('cardNumber')}
-                  </div>
-                  <div>
-                    <label htmlFor="pin" className="flex items-center text-sm font-medium text-gray-700">
-                      <Key className="mr-2 h-4 w-4" />
-                      PIN (if applicable)
-                    </label>
-                    <input
-                      type="text"
-                      id="pin"
-                      name="pin"
-                      value={formData.pin || ''}
-                      onChange={handleChange}
-                      className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
-                      placeholder="PIN"
-                    />
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <label htmlFor="code" className="flex items-center text-sm font-medium text-gray-700">
-                    <Key className="mr-2 h-4 w-4" />
-                    Gift Card Code
-                  </label>
-                  <input
-                    type="text"
-                    id="code"
-                    name="code"
-                    value={formData.code || ''}
-                    onChange={handleChange}
-                    className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
-                      errors.code ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                    }`}
-                    placeholder="Gift card code"
-                  />
-                  {renderError('code')}
-                </div>
-              )}
-              
-              <div>
-                <label htmlFor="balance" className="flex items-center text-sm font-medium text-gray-700">
-                  <CreditCard className="mr-2 h-4 w-4" />
-                  Balance (Optional)
-                </label>
-                <input
-                  type="text"
-                  id="balance"
-                  name="balance"
-                  value={formData.balance || ''}
-                  onChange={handleChange}
-                  className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
-                  placeholder="e.g., $50.00"
-                />
-              </div>
-              
-              <div>
-                <label htmlFor="redeemLink" className="flex items-center text-sm font-medium text-gray-700">
-                  <ExternalLink className="mr-2 h-4 w-4" />
-                  Redemption Link (Optional)
-                </label>
-                <input
-                  type="url"
-                  id="redeemLink"
-                  name="redeemLink"
-                  value={formData.redeemLink || ''}
-                  onChange={handleChange}
-                  className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2 border"
-                  placeholder="e.g., https://amazon.com/redeem"
-                />
-              </div>
-            </div>
-            
-            <div className="flex justify-end pt-4">
-              <button
-                type="button"
-                onClick={nextStep}
-                className="px-6 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 transition-colors"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-
-        {formStep === 2 && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <h3 className="text-lg font-medium text-gray-900 mb-4">From You</h3>
-                <div className="space-y-4">
-                  <div>
-                    <label htmlFor="sender.name" className="flex items-center text-sm font-medium text-gray-700">
-                      <Gift className="mr-2 h-4 w-4" />
-                      Your Name
-                    </label>
-                    <input
-                      type="text"
-                      id="sender.name"
-                      name="sender.name"
-                      value={formData.sender?.name || ''}
-                      onChange={handleChange}
-                      className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
-                        errors['sender.name'] ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                      }`}
-                      placeholder="Your name"
-                    />
-                    {renderError('sender.name')}
-                  </div>
-                  <div>
-                    <label htmlFor="sender.email" className="flex items-center text-sm font-medium text-gray-700">
-                      <Mail className="mr-2 h-4 w-4" />
-                      Your Email
-                    </label>
-                    <input
-                      type="email"
-                      id="sender.email"
-                      name="sender.email"
-                      value={formData.sender?.email || ''}
-                      onChange={handleChange}
-                      className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
-                        errors['sender.email'] ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                      }`}
-                      placeholder="your.email@example.com"
-                    />
-                    {renderError('sender.email')}
-                  </div>
-                </div>
-              </div>
-              
-              <div>
-                <h3 className="text-lg font-medium text-gray-900 mb-4">To Recipient</h3>
-                <div className="space-y-4">
-                  <div>
-                    <label htmlFor="recipient.name" className="flex items-center text-sm font-medium text-gray-700">
-                      <Gift className="mr-2 h-4 w-4" />
-                      Recipient's Name
-                    </label>
-                    <input
-                      type="text"
-                      id="recipient.name"
-                      name="recipient.name"
-                      value={formData.recipient?.name || ''}
-                      onChange={handleChange}
-                      className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
-                        errors['recipient.name'] ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                      }`}
-                      placeholder="Recipient's name"
-                    />
-                    {renderError('recipient.name')}
-                  </div>
-                  <div>
-                    <label className="flex items-start mb-2 space-x-2">
-                      <input
-                        type="checkbox"
-                        checked={!skipEmail}
-                        onChange={() => {
-                          setSkipEmail(!skipEmail);
-                          if (!skipEmail) {
-                            setFormData(prev => ({
-                              ...prev,
-                              recipient: {
-                                ...prev.recipient!,
-                                email: ''
-                              }
-                            }));
-                            setErrors(prev => {
-                              const newErrors = { ...prev };
-                              delete newErrors['recipient.email'];
-                              return newErrors;
-                            });
-                          }
-                        }}
-                        className="mt-1"
-                      />
-                      <span className="text-sm text-gray-700">
-                        Include recipient's email (recommended)
-                      </span>
-                    </label>
-                    
-                    {!skipEmail && (
-                      <div>
-                        <label htmlFor="recipient.email" className="flex items-center text-sm font-medium text-gray-700">
-                          <Mail className="mr-2 h-4 w-4" />
-                          Recipient's Email
-                        </label>
-                        <input
-                          type="email"
-                          id="recipient.email"
-                          name="recipient.email"
-                          value={formData.recipient?.email || ''}
-                          onChange={handleChange}
-                          className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
-                            errors['recipient.email'] ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                          }`}
-                          placeholder="recipient@example.com"
-                        />
-                        {renderError('recipient.email')}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            <div>
-              <label htmlFor="message" className="flex items-center text-sm font-medium text-gray-700">
-                <MessageSquare className="mr-2 h-4 w-4" />
-                Personal Message
-              </label>
-              <textarea
-                id="message"
-                name="message"
-                value={formData.message || ''}
-                onChange={handleChange}
-                rows={4}
-                className={`mt-1 block w-full rounded-md shadow-sm p-2 border ${
-                  errors.message ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                }`}
-                placeholder="Add a personal message to the recipient..."
-              />
-              {renderError('message')}
-            </div>
-            
-            <div className="flex justify-between pt-4">
-              <button
-                type="button"
-                onClick={prevStep}
-                className="px-6 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-colors"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={nextStep}
-                className="px-6 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 transition-colors"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-
-        {formStep === 3 && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <h3 className="text-lg font-medium text-gray-900 mb-4">Appearance</h3>
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      <Image className="mr-2 h-4 w-4 inline" />
-                      Choose a Theme
-                    </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      {[
-                        { id: 'default', name: 'Classic', color: 'bg-primary-100' },
-                        { id: 'birthday', name: 'Birthday', color: 'bg-accent-100' },
-                        { id: 'holiday', name: 'Holiday', color: 'bg-success-100' },
-                        { id: 'congratulations', name: 'Congrats', color: 'bg-secondary-100' }
-                      ].map((theme) => (
-                        <div 
-                          key={theme.id}
-                          className={`border rounded-lg p-3 cursor-pointer transition-colors ${
-                            formData.mediaOptions?.theme === theme.id
-                              ? 'border-primary-500 ring-2 ring-primary-200'
-                              : 'border-gray-300 hover:border-primary-300'
-                          } ${theme.color}`}
-                          onClick={() => handleThemeChange(theme.id as any)}
-                        >
-                          <div className="font-medium text-center">{theme.name}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Animation Style
-                    </label>
-                    <div className="grid grid-cols-3 gap-3">
-                      {[
-                        { id: 'confetti', name: 'Confetti' },
-                        { id: 'fireworks', name: 'Fireworks' },
-                        { id: 'none', name: 'None' }
-                      ].map((animation) => (
-                        <div 
-                          key={animation.id}
-                          className={`border rounded-lg p-3 text-center cursor-pointer transition-colors ${
-                            formData.mediaOptions?.animation === animation.id
-                              ? 'border-primary-500 bg-primary-50'
-                              : 'border-gray-300 hover:border-primary-300'
-                          }`}
-                          onClick={() => handleAnimationChange(animation.id as any)}
-                        >
-                          {animation.name}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              
-              <div>
-                <h3 className="text-lg font-medium text-gray-900 mb-4">Security & Delivery</h3>
-                <div className="space-y-4">
-                  <div>
-                    <label className="flex items-start mb-2 space-x-2">
-                      <input
-                        type="checkbox"
-                        checked={passwordProtect}
-                        onChange={() => {
-                          setPasswordProtect(!passwordProtect);
-                          if (!passwordProtect) {
-                            setFormData(prev => ({ ...prev, password: '' }));
-                          }
-                        }}
-                        className="mt-1"
-                      />
-                      <span className="text-sm text-gray-700 flex items-start">
-                        <Shield className="mr-2 h-4 w-4 mt-0.5" />
-                        Password protect this gift card
-                      </span>
-                    </label>
-                    
-                    {passwordProtect && (
-                      <div className="mt-2">
-                        <input
-                          type="password"
-                          id="password"
-                          name="password"
-                          value={formData.password || ''}
-                          onChange={handleChange}
-                          className={`block w-full rounded-md shadow-sm p-2 border ${
-                            errors.password ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                          }`}
-                          placeholder="Enter a password"
-                        />
-                        {renderError('password')}
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div>
-                    <label className="flex items-start mb-2 space-x-2">
-                      <input
-                        type="checkbox"
-                        checked={scheduleDelivery}
-                        onChange={() => {
-                          setScheduleDelivery(!scheduleDelivery);
-                          if (!scheduleDelivery) {
-                            setFormData(prev => ({ ...prev, scheduledFor: undefined }));
-                          }
-                        }}
-                        className="mt-1"
-                      />
-                      <span className="text-sm text-gray-700 flex items-start">
-                        <Calendar className="mr-2 h-4 w-4 mt-0.5" />
-                        Schedule delivery for a future date
-                      </span>
-                    </label>
-                    
-                    {scheduleDelivery && (
-                      <div className="mt-2">
-                        <DatePicker
-                          selected={formData.scheduledFor}
-                          onChange={handleDateChange}
-                          minDate={new Date()}
-                          className={`block w-full rounded-md shadow-sm p-2 border ${
-                            errors.scheduledFor ? 'border-error-500 focus:ring-error-500' : 'border-gray-300 focus:ring-primary-500'
-                          }`}
-                          placeholderText="Select date and time"
-                          showTimeSelect
-                          timeFormat="HH:mm"
-                          timeIntervals={15}
-                          dateFormat="MMMM d, yyyy h:mm aa"
-                        />
-                        {renderError('scheduledFor')}
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div className="bg-primary-50 p-4 rounded-lg border border-primary-200 mt-6">
-                    <h4 className="font-medium text-primary-800 flex items-center">
-                      <Shield className="mr-2 h-4 w-4" />
-                      Security Features
-                    </h4>
-                    <ul className="mt-2 text-sm text-primary-700 space-y-1">
-                      <li>• One-time viewing of gift card details</li>
-                      <li>• 7-day expiration for unused links</li>
-                      <li>• Optional password protection</li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            <div className="flex justify-between pt-4">
-              <button
-                type="button"
-                onClick={prevStep}
-                className="px-6 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-colors"
-              >
-                Back
-              </button>
-              <button
-                type="submit"
-                className="px-6 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 transition-colors"
-              >
-                Create Gift Card
-              </button>
-            </div>
-          </div>
-        )}
-      </form>
     </div>
   );
 };
