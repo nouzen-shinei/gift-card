@@ -11,6 +11,19 @@ accident.
 
 ---
 
+## Guides
+
+This README gets you from zero to a running app. The `docs/` folder has a detailed guide for each part:
+
+| Guide | Read it when you want to |
+|-------|--------------------------|
+| [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) | set up the database, check it works, look at the gifts, clean up old gifts |
+| [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md) | set up Resend, send from your own domain, change the email texts and design |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | put the site online with Vercel, use your own domain, find errors online |
+| [docs/TESTING.md](docs/TESTING.md) | test every feature by hand with a step-by-step checklist |
+
+---
+
 ## Contents
 
 1. [What the app does](#1-what-the-app-does)
@@ -56,13 +69,13 @@ accident.
 
 **The sender:**
 
-1. Opens the website and clicks **Create**.
+1. Opens the website and clicks **Create Your Gift**.
 2. **Step 1, Gift Card Details:** chooses *Physical Card* or *Digital Code* and fills in the store,
    the card number and PIN (or the code), and optionally the amount and the redeem link.
 3. **Step 2, Recipient Information:** fills in their own name and email, the recipient's name, the
    recipient's email (optional) and a message.
 4. **Step 3, Customize Experience:** chooses a theme and an animation, and optionally a password and a
-   delivery time.
+   delivery time, then clicks **Create Gift Card**.
 5. Lands on the **Share** page. From there they can:
    - copy the link,
    - click **Send via Email** (or **Schedule Email** when a delivery time is set),
@@ -75,8 +88,9 @@ accident.
 1. Opens the link `https://<website>/gift/<gift-id>`.
 2. If a delivery time was set and it has not come yet, sees a countdown.
 3. Enters the password, if the gift has one.
-4. Clicks to unwrap the gift, sees the animation and the card details, and can copy them.
-5. Can email the details to themselves (within 1 hour, up to 3 times).
+4. Clicks **Unwrap Your Gift**, sees the animation and the card details, and can copy them.
+5. Can click **Email Gift Card Details** to email the details to themselves (within 1 hour, up to 3
+   times).
 6. The sender gets an email saying the gift was opened.
 
 After that the link only says "This gift has already been opened".
@@ -157,6 +171,8 @@ the first time.
 This creates the `gifts` table and all the database functions the app uses. Running the file again
 later is safe; it updates what already exists and does not delete gifts.
 
+To check that it worked, see [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md#step-3-check-that-it-worked).
+
 ### Step 4: Copy your Supabase keys
 
 1. In the Supabase dashboard open **Project Settings** (the gear icon), then **API Keys**.
@@ -181,6 +197,9 @@ later is safe; it updates what already exists and does not delete gifts.
    - **To email anyone:** open **Domains**, click **Add Domain**, add your own domain (for example
      `mydomain.com`) and add the DNS records Resend shows you at your domain provider. When the domain
      shows **Verified**, you can send from any address on it, for example `gifts@mydomain.com`.
+     [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md) explains this step by step.
+
+The free Resend plan allows 3,000 emails per month and 100 per day.
 
 ### Step 6: Create the settings file `.env.local`
 
@@ -224,12 +243,15 @@ To stop the app, press `Ctrl + C` in the terminal.
 
 ### Step 8: Try it out
 
-1. Click **Create** and fill in all three steps. Use your own email as the recipient email.
+1. Click **Create Your Gift** and fill in all three steps. Use your own email as the recipient email.
 2. On the Share page, click **Preview Gift** to see the gift as the recipient will.
 3. Click **Send via Email** and check your inbox (and the spam folder).
 4. Open the gift link in a private browser window and unwrap the gift.
 5. Check that you received the "your gift was opened" email at the sender address.
 6. Open the link again: it now says the gift has already been opened.
+
+For a full checklist of every feature (passwords, scheduled gifts, email limits, expired links), see
+[docs/TESTING.md](docs/TESTING.md).
 
 ---
 
@@ -262,6 +284,9 @@ npm run deploy            # build and publish (runs "vercel --prod")
 
 Add the environment variables in the Vercel dashboard under **Settings > Environment Variables**
 before the first deploy.
+
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has more detail: your own domain, checks to run after each
+deployment, and how to read the logs when something fails online.
 
 ### What `vercel.json` does
 
@@ -337,7 +362,7 @@ These rules are checked by the form in the browser **and** again by the database
 | Message | required, up to 1000 characters |
 | Password | optional, 4 to 64 characters |
 | Wrong password tries | 10, then the gift is locked |
-| Delivery time | optional, from 5 minutes to 30 days from now |
+| Delivery time | optional, from 5 minutes to 30 days from now (the 5-minute minimum is checked by the form only) |
 | Link valid for | 7 days after the gift becomes available (the delivery time, or the creation time) |
 | Card details | shown once; after unwrapping the gift counts as opened |
 | Email with the gift link | up to 3 times per gift, and up to 5 per recipient address per hour |
@@ -369,6 +394,11 @@ gift-card/
 │   └── types/                  shared TypeScript types
 ├── supabase/
 │   └── schema.sql              the database: table, functions and permissions
+├── docs/                     Detailed guides
+│   ├── SUPABASE_SETUP.md       database setup, checks and clean-up
+│   ├── EMAIL_SETUP.md          Resend, own domain, changing the emails
+│   ├── DEPLOYMENT.md           Vercel, own domain, checks and logs
+│   └── TESTING.md              manual test checklist
 ├── public/                   Icons and the web app manifest
 ├── .env.example              Example settings (copy to .env.local)
 ├── vercel.json               Vercel settings: page routing and security headers
@@ -387,7 +417,7 @@ gift-card/
 | `/share` | `SharePage.tsx` | Link, email, WhatsApp, password and preview buttons |
 | `/gift/<id>` | `GiftPage.tsx` | The recipient's gift page (countdown, password, unwrapping, details) |
 | `/gift/<id>?preview=true` | `GiftPage.tsx` | The sender's preview (only in the browser tab that created the gift) |
-| anything else | `NotFound.tsx` | "Page not found" |
+| anything else | `NotFound.tsx` | "Page Not Found" |
 
 Other components: `GiftDetailsView` (the card details with copy buttons), `EmailDetailsModal` (the
 "email me the details" window), `Celebration` (confetti and fireworks), `CountdownTimer`, `Footer`
@@ -438,6 +468,9 @@ All accept only `POST` requests with a JSON body (at most 10 KB).
 | `/api/send-gift-details` | `id`, `unwrapToken`, `email`, `name`, `timeZone` | The card details to the given address |
 | `/api/gift-opened` | `id`, `unwrapToken`, `timeZone` | "Your gift was opened" to the sender |
 
+The texts and design of the three emails are in `server/templates.js`.
+[docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md#changing-the-emails) explains how to change them safely.
+
 ---
 
 ## 12. Security
@@ -468,7 +501,8 @@ night:
    ```
 
    This runs the clean-up every day at 03:00 (UTC). To run it once by hand, run
-   `select public.purge_gifts();`.
+   `select public.purge_gifts();`. More commands are in
+   [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md#deleting-old-gifts-automatically).
 
 ---
 
@@ -491,3 +525,16 @@ night:
 | The Share page sends me back to the home page | The Share page only works in the browser tab where the gift was created. The gift link itself works anywhere. |
 | The email buttons do not work with `npm run preview` | `npm run preview` does not run the server functions. Use `npm run dev`, or deploy to Vercel. |
 | Running `schema.sql` shows an error | Make sure you copied the **whole** file. Running it again is safe. |
+
+Each guide in `docs/` ends with its own problems table, with more cases for the database, emails and
+Vercel.
+
+### Finding the cause of an error
+
+1. In the browser press `F12` (on macOS `Cmd + Option + I`) and open the **Console** tab for errors.
+2. Open the **Network** tab, click the failed request (to `/api/...` or to `supabase.co`) and read
+   the **Response**. It contains a short error code such as `limit_reached` or
+   `email_not_configured`.
+3. On your computer, the terminal running `npm run dev` shows the messages of the server functions.
+   Online, open the **Logs** tab of your project in Vercel.
+4. For emails, open the **Logs** and **Emails** pages in the Resend dashboard.
